@@ -1,6 +1,6 @@
 <h1 align="center">GraQ</h1>
 <h3 align="center">Compiling Quantum Gradients into Efficient Execution Plans</h3>
-<p align="center"><strong>A compiler and runtime for quantum backpropagation</strong></p>
+<p align="center"><strong>A middle-end compiler and runtime for quantum reverse-mode differentiation</strong></p>
 <p align="center">
   <a href="#overview">Overview</a> &nbsp; / &nbsp;
   <a href="#motivation">Motivation</a> &nbsp; / &nbsp;
@@ -11,75 +11,83 @@
 
 <br>
 
-GraQ compiles an entire quantum backward request into an execution plan. It uses the classical consumer's cotangent, circuit dependencies, and exact gradient identities to **reduce quantum work and improve finite-shot gradient estimates**.
+GraQ compiles an entire quantum backward request into a verifiable **gradient execution plan** ahead of hardware transpilation. It exploits the classical consumer's cotangent, causal circuit dependencies, and exact operator-nullspace gradient identities to **cut derivative circuits and improve finite-shot gradient estimates**.
 
 <p align="center">
-  <img src="figures/overview.png" width="1000" alt="GraQ architecture: CGR readout compilation, CSF shift fusion, quantum execution, and GID decoding before the optimizer update.">
+  <img src="figures/overview.png" width="1000" alt="GraQ compilation and runtime decoding pipeline: CGR readout specialization, CSF shift fusion, quantum execution, and scope-guarded GID projection.">
 </p>
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <h2>83.1% fewer</h2>
       <strong>Derivative circuits</strong><br>
-      <sub>160 independent circuit instances</sub>
+      <sub>160 benchmarks (5.9×)</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <h2>80.6% lower</h2>
       <strong>Gradient MSE</strong><br>
-      <sub>Matched total shots · same study</sub>
+      <sub>Matched total shots (5.1×)</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <h2>144 → 28</h2>
-      <strong>Hardware gradient jobs</strong><br>
-      <sub>Physical quantum processor</sub>
+      <strong>QPU jobs (5.1× faster)</strong><br>
+      <sub>17-qubit superconducting QPU</sub>
+    </td>
+    <td align="center" width="25%">
+      <h2>Up to 36.4×</h2>
+      <strong>Classical speedup</strong><br>
+      <sub>32-qubit Qiskit transpilation</sub>
     </td>
   </tr>
 </table>
 
 ## Overview
 
-GraQ connects the gradient requested by the loss to the measurements that produce it. Its three transformations operate on readout, execution, and decoding:
+GraQ lowers a backward request $(U,\theta,x,v)$ into a statically verified intermediate representation $\mathcal{P}=(\mathcal{T},\mathcal{C},\Gamma)$ via three ordered passes:
 
-- **CGR — Consumer- and Generator-Aware Readout.** Contracts local observables into the consumer's measurement direction and removes certified derivative-null components.
-- **CSF — Causal Shift Fusion.** Co-executes compatible parameter shifts, preserving a separate reconstruction path for every derivative.
-- **GID — Gradient Identity Decoding.** Projects the sampled estimate onto a certified legal gradient space using the same measurement outcomes.
+- **CGR — Consumer- and Generator-Aware Readout.** Collapses local $X,Y,Z$ measurements along the cotangent direction into one measurement axis per qubit ($6P\to 2P$) and eliminates components commuting with each parameter's effective generator.
+- **CSF — Causal Shift Fusion.** Colors a consumer-aware conflict graph (deterministic Welsh--Powell ordering) to pack non-interfering parameter shifts into shared executions under a uniquely defined product basis.
+- **GID — Gradient Identity Decoding.** Synthesizes exact orthonormal linear invariants $Ag=0$ from suffix derivative operators on bounded light-cone subsystems ($k_{\max}=6$) and applies scope-guarded Euclidean projection $\widetilde g = \widehat g - A^{\mathsf T}(A\widehat g)$ at zero extra quantum cost.
 
-> **Exact rewrites. Certified decoding.** CGR and CSF preserve the exact vector–Jacobian product. With a valid certificate, GID cannot increase total squared estimation error and requires no additional quantum executions.
+> **Exact rewrites. Certified decoding.** CGR and CSF preserve the exact vector–Jacobian product within at most $2(\Delta+1)$ configurations. With a valid certificate, GID cannot increase Euclidean estimation error on any single realization.
 
 ## Motivation
 
 <table>
   <tr>
     <td width="54%" valign="middle">
-      <img src="figures/motivation.png" width="520" alt="Three sources of quantum backward redundancy: over-materialized readout, over-isolated execution, and structure-oblivious decoding.">
+      <img src="figures/motivation.png" width="520" alt="Three sources of static redundancy across a quantum VJP expansion: readout, perturbation, and estimation redundancy.">
     </td>
     <td width="46%" valign="top">
       <h3>One backward request can generate hundreds of executions.</h3>
-      <p>With <code>P</code> trainable rotations and local XYZ readouts, conventional parameter shift emits <strong>6P derivative configurations</strong>.</p>
+      <p>With <code>P</code> trainable rotations and local XYZ readouts, conventional parameter shift emits <strong>6P derivative configurations</strong> per step.</p>
       <p><strong>Readout redundancy</strong><br>
-      The loss consumes a weighted direction, while execution resolves separate output components.</p>
-      <p><strong>Execution redundancy</strong><br>
-      Compatible perturbations run as independent jobs despite disjoint consumed outputs.</p>
+      The VJP consumes a single cotangent-weighted observable, yet execution resolves separate X, Y, and Z bases.</p>
+      <p><strong>Perturbation redundancy</strong><br>
+      Causally non-interfering shifts run as isolated circuits despite disjoint consumed outputs.</p>
       <p><strong>Estimation redundancy</strong><br>
-      Independently estimated coordinates can violate exact gradient identities.</p>
-      <p>GraQ carries these relationships through a single execution plan.</p>
+      Independent finite-shot coordinates violate exact, state-independent linear identities <code>Ag = 0</code>.</p>
+      <p>GraQ unifies these rewrites inside one verifiable execution plan.</p>
     </td>
   </tr>
 </table>
 
 ## Results
 
-The paper evaluates gradient execution, end-to-end training, physical-device execution, and compilation scaling.
+Summary of evaluations up to 32 qubits and on a cloud-accessible 17-qubit 2D-grid superconducting quantum processor:
 
-| Evaluation              | Scope                            | Key result                                                                                  |
-| :---------------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
-| **Gradient execution**  | 160 independent instances        | **182.0 → 30.7** mean derivative configurations; **80.6% lower MSE** at matched total shots |
-| **End-to-end training** | SST-2 · AG News · Fashion-MNIST  | **71.2% fewer circuits** and **69.9% fewer shots**                                          |
-| **Physical hardware**   | A study completing 660 jobs      | **144 → 28** gradient jobs; **59.4% lower mean paired MSE** at a matched shot budget        |
-| **Compilation scaling** | Up to 32 qubits · 576 parameters | **238 ms** largest observed planning time                                                   |
+| Evaluation | Scope | Key result |
+| :--- | :--- | :--- |
+| **Factorial ablation** | 160 independent instances | **182.0 → 30.7** mean configs (**5.9×**); **80.6% lower MSE** (**5.1×**) at matched total shots |
+| **Compilation & Qiskit latency** | Up to 32 qubits · 576 parameters | **≤ 238 ms** planning; **32.6×–36.4×** cold-transpilation and **9.6×–17.6×** cached-binding speedup |
+| **Subsystem Local-GID** | 4–32 qubits ($k_{\max}=6$) | **100%** global nullspace recovery (4–7q); **12.8–148.8 ms** and **≤ 1.88 MB** at 32q; **0/18,000** degradations |
+| **17-qubit superconducting QPU** | 660 completed hardware jobs | **144 → 28** jobs/gradient (**5.1×** pure QPU speedup); **59.4% lower paired MSE** at matched shots |
+| **Beyond XYZ readout** | 32q pure-$Z$ · TFIM & XXZ Hamiltonians | **14.8×–38.4×** vs. PS-$Z$; **8.2×–12.0×** on top of Qiskit QWC grouping (**80.7–90.2%** lower MSE) |
+| **Hybrid training** | SST-2 · AG News · Fashion-MNIST | **71.2% fewer circuits (3.5×)** and **69.9% fewer shots (3.3×)** at matched accuracy; **−22.1–24.0%** step MSE |
+| **8-qubit VQE optimization** | 48 parameters · 60 Adam steps | **10.3× fewer derivative configs** (288 → 28/step) matching PS-XYZ ground-state energy at 64 shots |
 
-<sub>Resource and MSE reductions are relative to conventional parameter-shift execution. Training counts include forward evaluation and input-adapter gradients. Compilation scaling measures structural planning separately from state-vector execution.</sub>
+<sub>Resource and MSE reductions are relative to standard parameter-shift execution (or Qiskit QWC grouping for multi-qubit Hamiltonians). Hybrid training totals include all forward and input-gradient circuits.</sub>
 
 ## Quick Start
 
@@ -91,7 +99,7 @@ source .venv/bin/activate
 python -m pip install numpy
 ```
 
-Compile a small circuit and compare parameter shift with the full GraQ pipeline:
+Compile a circuit and compare parameter shift with the full GraQ pipeline:
 
 ```python
 import numpy as np
@@ -115,13 +123,12 @@ for method in ("ps_xyz", "graq"):
 <details>
 <summary>Expected output and shot accounting</summary>
 
-
 ```text
 ps_xyz: circuits=96, shots=24576
 graq: circuits=12, shots=3072
 ```
 
-This example uses **256 shots per configuration** and demonstrates resource reduction on a small simulated circuit. The paper's matched-total-shot MSE comparisons use a separate evaluation protocol.
+This example uses **256 shots per configuration** and demonstrates resource reduction on a small simulated circuit. Matched-total-shot MSE comparisons redistribute the same total shot budget across each plan's emitted configurations.
 
 Use `method="graq"` for the complete pipeline. The `consumer_axis`, `cgr`, and `cgr_csf` modes expose individual stages for ablation studies.
 
@@ -129,13 +136,13 @@ Use `method="graq"` for the complete pipeline. The `consumer_axis`, `cgr`, and `
 
 ## Code Guide
 
-| Component    | Source                                      | Responsibility                                        |
-| :----------- | :------------------------------------------ | :---------------------------------------------------- |
-| **CGR**      | [`cgr.py`](GraQ/cgr.py)                     | Consumer- and generator-aware readout                 |
-| **CSF**      | [`csf.py`](GraQ/csf.py)                     | Causal conflict analysis and shift fusion             |
-| **GID**      | [`gid.py`](GraQ/gid.py)                     | Gradient identity certificates and decoding           |
-| **Runtime**  | [`engine.py`](GraQ/engine.py)               | Plan compilation, estimation, and resource accounting |
-| **Training** | [`text_training.py`](GraQ/text_training.py) | Shared hybrid-training loop and baselines             |
+| Component | Source | Responsibility |
+| :--- | :--- | :--- |
+| **CGR** | [`cgr.py`](GraQ/cgr.py) | Consumer- and generator-aware readout |
+| **CSF** | [`csf.py`](GraQ/csf.py) | Causal conflict analysis and shift fusion |
+| **GID** | [`gid.py`](GraQ/gid.py) | Gradient identity certificates and decoding |
+| **Runtime** | [`engine.py`](GraQ/engine.py) | Plan compilation, estimation, and resource accounting |
+| **Training** | [`text_training.py`](GraQ/text_training.py) | Shared hybrid-training loop and baselines |
 
 <details>
 <summary>Supporting modules</summary>
