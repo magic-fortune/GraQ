@@ -1,11 +1,24 @@
-# GraQ
+<h1 align="center">GraQ</h1>
+<p align="center"><strong>Compiling Quantum Gradients into Efficient Execution Plans</strong></p>
+<p align="center">
+  <a href="#overview">Overview</a> &nbsp;·&nbsp;
+  <a href="#motivation">Motivation</a> &nbsp;·&nbsp;
+  <a href="#compilation-pipeline">Pipeline</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#repository-structure">Code</a>
+</p>
 
-**Compiling Quantum Gradients into Efficient Execution Plans**
+---
+
+## Overview
 
 GraQ is a middle-end compiler and runtime for quantum reverse-mode automatic differentiation. Ahead of hardware transpilation, it lowers a quantum vector-Jacobian product (VJP) request into a statically verified **gradient execution plan**, reducing shifted derivative circuits while improving finite-shot gradient accuracy.
 
 <p align="center">
-  <img src="figures/overview.png" width="100%" alt="GraQ compilation and runtime decoding pipeline">
+  <img src="figures/overview.png" width="96%" alt="GraQ compilation and runtime decoding pipeline">
+  <br>
+  <em>Compilation and runtime decoding pipeline: CGR readout specialization, CSF causal shift fusion, plan execution, and scope-guarded GID projection.</em>
 </p>
 
 ---
@@ -15,7 +28,9 @@ GraQ is a middle-end compiler and runtime for quantum reverse-mode automatic dif
 Under the parameter-shift rule with local *X*, *Y*, *Z* measurements, differentiating a *P*-parameter circuit expands a single backward pass into up to **6*P* shifted circuit configurations**. Treating these shifted circuits independently leaves three forms of static redundancy unexploited:
 
 <p align="center">
-  <img src="figures/motivation.png" width="100%" alt="Three sources of static redundancy across a quantum VJP expansion">
+  <img src="figures/motivation.png" width="96%" alt="Three sources of static redundancy across a quantum VJP expansion">
+  <br>
+  <em>Three sources of static redundancy across a quantum VJP expansion: readout, perturbation, and estimation redundancy.</em>
 </p>
 
 - **Readout redundancy (6*P* → 2*P*).** Reverse-mode AD consumes only one scalar cotangent observable, yet standard execution measures *X*, *Y*, and *Z* separately.
@@ -36,7 +51,7 @@ CGR and CSF preserve the exact VJP in at most `2(Δ + 1)` configurations, and sc
 
 ---
 
-## Evaluation Highlights
+## Results
 
 | Benchmark | Setting | Key Result |
 | :--- | :--- | :--- |
@@ -47,6 +62,30 @@ CGR and CSF preserve the exact VJP in at most `2(Δ + 1)` configurations, and sc
 | Beyond XYZ readout | 32q pure-*Z*, TFIM & XXZ | **14.8–38.4×** vs. PS-*Z*; **8.2–12.0×** on top of Qiskit QWC grouping (**80.7–90.2%** lower MSE) |
 | Hybrid training | SST-2, AG News, Fashion-MNIST | **71.2%** fewer circuits (**3.5×**) and **69.9%** fewer shots (**3.3×**) at matched accuracy |
 | 8-qubit VQE | 48 params, 60 Adam steps | **10.3×** fewer derivative configs (`288 → 28`/step), matching PS-XYZ ground-state energy at 64 shots |
+
+### Physical QPU Execution & Factorial Ablation
+
+<p align="center">
+  <img src="figures/eval_hw_ablation.png" width="92%" alt="17-qubit superconducting QPU execution and 160-instance factorial ablation">
+  <br>
+  <em>(a) 17-qubit superconducting QPU results (144 → 28 jobs, 5.1× pure QPU speedup, −59.4% MSE). (b, c) Mean circuits and MSE across 160 instances under equal total shots and fixed per-circuit budgets.</em>
+</p>
+
+### Beyond XYZ: Pure-*Z* Readout & Multi-Qubit Hamiltonians
+
+<p align="center">
+  <img src="figures/eval_readout_ham.png" width="92%" alt="32-qubit pure-Z readout and multi-qubit TFIM and XXZ Hamiltonian results">
+  <br>
+  <em>(a) 32-qubit configuration compression vs. native PS-Z and Qiskit QWC grouping. (b) Matched-shot MSE reduction across pure-Z, TFIM, and XXZ workloads.</em>
+</p>
+
+### End-to-End Hybrid Training
+
+<p align="center">
+  <img src="figures/eval_training.png" width="92%" alt="End-to-end hybrid training accuracy vs cumulative circuits and shots on SST-2, AG News, and Fashion-MNIST">
+  <br>
+  <em>Validation accuracy vs. cumulative circuits (a–c, 3.5× reduction) and shots (d–f, 3.3× reduction) across SST-2, AG News, and Fashion-MNIST.</em>
+</p>
 
 ---
 
@@ -91,17 +130,20 @@ graq   | circuits=12 | shots=3072
 ```text
 .
 ├── figures/
-│   ├── overview.png       # Compilation and runtime decoding pipeline
-│   └── motivation.png     # Readout, perturbation, and estimation redundancy
+│   ├── overview.png          # Compilation and runtime decoding pipeline
+│   ├── motivation.png        # Readout, perturbation, and estimation redundancy
+│   ├── eval_hw_ablation.png  # 17-qubit QPU execution & 160-instance ablation
+│   ├── eval_readout_ham.png  # 32-qubit pure-Z & multi-qubit Hamiltonian scaling
+│   └── eval_training.png     # End-to-end hybrid training curves
 └── GraQ/
-    ├── __init__.py        # Public API
-    ├── cgr.py             # Consumer- and generator-aware readout pass
-    ├── csf.py             # Causal conflict analysis and shift fusion pass
-    ├── gid.py             # Gradient identity certificate synthesis and decoding
-    ├── engine.py          # Plan compilation, execution, and resource accounting
-    ├── circuit.py         # State-vector simulation and exact gradient reference
-    ├── measurement.py     # Joint-bitstring sampling with shot covariance
-    ├── workloads.py       # Benchmark circuit families and case generation
-    ├── text_training.py   # Hybrid training loop and baseline optimizers
-    └── io.py              # Result serialization utilities
+    ├── __init__.py           # Public API
+    ├── cgr.py                # Consumer- and generator-aware readout pass
+    ├── csf.py                # Causal conflict analysis and shift fusion pass
+    ├── gid.py                # Gradient identity certificate synthesis and decoding
+    ├── engine.py             # Plan compilation, execution, and resource accounting
+    ├── circuit.py            # State-vector simulation and exact gradient reference
+    ├── measurement.py        # Joint-bitstring sampling with shot covariance
+    ├── workloads.py          # Benchmark circuit families and case generation
+    ├── text_training.py      # Hybrid training loop and baseline optimizers
+    └── io.py                 # Result serialization utilities
 ```
